@@ -1,0 +1,20 @@
+# Leader arm (LeRobot degrees mode) -> Isaac Sim SO-101 joint frame.
+# so101_new_calib.urdf puts every joint's zero at the middle of its range, the same convention as
+# LeRobot's calibration (mid = (range_min + range_max)/2), so the starting guess is sign=+1, offset=0.
+# VERIFY ON THE REAL ARM (R4 시험): move one joint at a time and check the sim joint turns the same way
+# by a similar angle; flip sign / add offset_deg here and record the final values in the report.
+sign:
+  shoulder_pan: 1
+  shoulder_lift: 1
+  elbow_flex: 1
+  wrist_flex: 1
+  wrist_roll: 1
+offset_deg:
+  shoulder_pan: 0.0
+  shoulder_lift: 0.0
+  elbow_flex: 0.0
+  wrist_flex: 0.0
+  wrist_roll: 0.0
+gripper:          # LeRobot gripper 0 % (closed) .. 100 % (open) -> sim gripper joint [deg]
+  closed_deg: -5.0
+  open_deg: 95.0
