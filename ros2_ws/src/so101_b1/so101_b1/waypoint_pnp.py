@@ -95,7 +95,10 @@ class WaypointPnP(Node):
             return False, f"mode is {self.mode}, switch to waypoint first"
         if self.q_meas is None:
             return False, f"no {TOPIC_JOINT_STATES} yet"
-        if now - self.last_end < self.get_parameter("min_restart_interval").value:
+        since = now - self.last_end
+        if since < 0:  # sim clock jumped back (Isaac Sim restarted): forget the previous run
+            self.last_end = -1e9
+        elif since < self.get_parameter("min_restart_interval").value:
             return False, "too soon after previous run"
         vmax = math.radians(self.get_parameter("max_joint_vel_deg").value)
         segs, q_prev = [], self.q_meas.copy()

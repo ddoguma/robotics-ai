@@ -51,6 +51,7 @@ tools/gen_waypoints.py     장면 좌표 → IK → 경로점 표
 | `/so101/pnp_state` | std_msgs/String (latched) | waypoint_pnp | cmd_mux, trial_runner | 현재 경로점 이름 / `IDLE` |
 | `/so101/sim/cube_pose` | geometry_msgs/PoseStamped | Isaac Sim | trial_runner | 큐브 ground truth [m], **평가·로그 전용** (제어에 쓰지 않음) |
 | `/so101/sim/reset` | std_srvs/Trigger (srv) | trial_runner | Isaac Sim | 시도 사이에 팔 home·큐브 시작 위치로 복귀 |
+| `/clock` | rosgraph_msgs/Clock | Isaac Sim | 모든 B-1 노드 (`use_sim_time:=true`) | 시뮬레이션 시간 120 Hz. 녹화로 시뮬레이션이 느려져도 보간 시간이 sim 시간을 따름 |
 
 **중복·상태 불일치 신호 처리 방법** (README에 적어야 하는 항목):
 - `waypoint_pnp`는 `IDLE` 상태이고 모드가 `waypoint`일 때만 시작 요청을 받습니다. 실행 중에 같은 신호가 다시 오면
@@ -177,6 +178,9 @@ tools/gen_waypoints.py     장면 좌표 → IK → 경로점 표
 **10/10 성공**, 1회 21.1 s, 적재함 중심 오차 평균 3.9 mm(최대 5.0 mm). 관절 명령·상태 로그(60 Hz)는
 `results/b1/B-xx_joints.csv`에 있습니다.
 
+노드를 sim 시간(`/clock`)으로 바꾼 뒤 다시 확인한 결과는 3/3 성공(오차 3.2~4.0 mm)입니다
+(`results/b1/rerun_simtime/b1_trials.csv`).
+
 최종 설정에 이르기까지의 실패 기록 (보고서 "실패 원인 분석"에 쓸 수 있음):
 
 | 단계 | 결과 | 원인 | 조치 |
@@ -231,19 +235,75 @@ ros2 run so101_b1 trial_runner --ros-args -p n_trials:=3 -p out_dir:=results/b1
 python3 tools/gen_waypoints.py
 ```
 
-## 9. AI 도구 활용 내역 (B1 가점용 초안: 팀이 직접 검증한 내용만 남길 것)
+## 9. 시연 영상 (제출물: 1분 시연 영상의 B-1 부분)
+
+| 파일 | 길이 | 내용 |
+|---|---|---|
+| `media/b1_pick_place_1x.mp4` | 26 s | home → 열기 → 접근 → 파지 → 들어올리기 → 운반 → 놓기 → 복귀, 1배속 |
+| `media/b1_pick_place_2x.mp4` | 13 s | 같은 장면 2배속, 화면에 "2배속" 표시 (팀 1분 영상에 넣을 용도) |
+
+- Isaac Sim 헤드리스 렌더링(Replicator 카메라, 1280×720, sim 시간 30 fps)으로 녹화했습니다. 다시 녹화하려면
+  `bash isaac/run_sim.sh --headless --record media/b1_raw.mp4 --duration 30`을 실행하고 노드와 `/so101/pick_place`를 실행합니다.
+- **아직 없는 영상 (R4 증빙)**: 실물 leader arm과 Isaac Sim 화면이 한 화면에 함께 보이는 원격조작 영상. 실습실에서
+  GUI 실행 + 휴대폰으로 모니터와 팔을 같이 찍으면 됩니다.
+
+## 10. 강좌 내용 매핑표 (B-1 해당 행, 보고서 6절)
+
+| 강좌 주제 | 적용 위치 | 적용 이유 |
+|---|---|---|
+| ROS 입문 (토픽·서비스) | `/so101/joint_command`·`joint_states` 토픽, `/so101/pick_place`·`/so101/set_mode` 서비스, `/mission/*` 신호 | 시뮬레이터와 제어 노드, mission manager를 느슨하게 연결 |
+| 좌표 변환 · D-H 표현 | `tools/so101_kinematics.py`: URDF joint origin(xyz·rpy)을 동차변환으로 연결 | SO-101 링크 좌표계·관절 축을 확인하고 FK를 Isaac Sim과 대조 (오차 ≤ 2.7 mm) |
+| 순기구학 · 역기구학 | `tools/gen_waypoints.py`: 큐브·적재함 좌표 → DLS IK → 경로점 관절각, 도달 범위 계산 | 고정 큐브 위치에 맞는 파지 자세 산출, 짐칸 높이 한계·도킹 허용 범위 근거 |
+| 궤적 계획 | `waypoint_pnp.py`: 3차 다항식 보간(끝 속도 0), 관절 속도 제한 120°/s | 경로점 사이를 부드럽게 이어 큐브가 흔들리거나 떨어지지 않게 함 |
+| 센서 · 액추에이터 | `leader_teleop.py`: 서보 값(0~4095) → 각도 변환식, drive를 토크 제한 PD(force)로 모델링 | 실물 STS3215 서보와 같은 방식으로 시뮬레이션 관절 구동 |
+| LeRobot SO-101 실습 | leader arm 보정(`lerobot-calibrate`), `SO101Leader.get_action()` | leader 관절값을 보정된 각도로 읽어 시뮬레이션에 반영 (R4) |
+| Isaac Sim 입문 | URDF 임포트, 물리 재질·충돌 근사·drive 설정, ROS 2 Bridge, Replicator 녹화 | 장면 구성과 물리 설정, 시연 영상 |
+
+## 11. 발표자료 초안 (B-1 담당 부분)
+
+**슬라이드 2 (Part A · Part B-1 핵심 동작, R4) 중 B-1 절반**
+- 그림: 영상 캡처 3장(파지 → 운반 → 적재) + 오른쪽에 짧은 경로점 표(pre_grasp, grasp, close, lift, place, release)
+- 문구: "IK로 설계한 11개 경로점 + 3차 보간 → **10/10 적재 성공** (적재함 중심 오차 평균 3.9 mm)"
+- 문구: "leader arm → 보정 각도 변환 → mux(모드 분리) → Isaac Sim, 지연 58 ms" (실물 영상 캡처로 교체 예정)
+
+**슬라이드 4 (통합 미션과 실패·개선 분석) 중 B-1 항목**
+- 실패 1: 관절이 처져 파지 실패 → importer drive가 acceleration 타입 → force로 변경
+- 실패 2: 손이 큐브 위에 얹힘 → 손가락 충돌 근사가 틈을 막음 → 메시별 convex decomposition + 손가락 오프셋 13.5 mm
+
+**슬라이드 5 (역할·기여도와 AI 활용·검증) 중 B-1 한 줄**
+- "Claude Code로 Isaac Sim 스크립트·IK 초안 작성 → 관절 추종 시험으로 drive 설정 오류 발견·수정, 시험 로그로 파지 실패 원인 분석·수정"
+
+## 12. 역할·기여도 문구 (보고서·발표자료 공통)
+
+> Isaac Sim SO-101 임포트·관절 drive·충돌 설정(`isaac/so101_b1_sim.py`), FK/IK 기반 경로점 설계(`tools/gen_waypoints.py`),
+> 경로점 Pick-and-Place 노드(`waypoint_pnp.py`), leader arm 원격조작·모드 분리 노드(`leader_teleop.py`, `cmd_mux.py`),
+> B-01~B-10 시험·관절 로그, B-1 시연 영상
+
+기여도(%)는 팀 합의로 정하고 보고서와 발표자료에 같은 값을 적습니다(다르면 −10점).
+
+## 13. 고찰 재료: 경로점 방식의 적용 조건과 한계 (보고서 6절, ACT와 비교할 때)
+
+- **적용 조건**: 큐브 위치와 적재함(Duckiebot 짐칸) 위치가 미리 정해져 있을 때만 동작합니다. 같은 조건에서는 10/10으로 매우 반복적입니다.
+- **한계**: 큐브가 다른 곳에 있거나 Duckiebot이 허용 범위(±27 mm)를 벗어나 서면 실패합니다. 센서 피드백이 없어서
+  파지 실패를 스스로 알지도 못합니다. `/mission/loaded`는 "실행이 끝났다"는 뜻일 뿐 적재 성공을 뜻하지 않습니다.
+- **ACT와 대비**: ACT는 카메라로 큐브 위치를 보고 행동하므로 위치 변화에 대응할 여지가 있습니다. 대신 데이터와 학습이
+  필요하고, 새 위치에서 성공률이 떨어지는지는 Part B-2 결과로 비교합니다.
+- **개선안**: 그리퍼 관절 각도로 파지 성공을 판정해 실패하면 다시 시도하기, 큐브 위치를 바꾼 시험(일반화) 추가.
+
+## 14. AI 도구 활용 내역 (B1 가점용 초안: 팀이 직접 검증한 내용만 남길 것)
 
 | 단계 | 사용 도구 | 활용 방식 | 검증·수정 내용 |
 |---|---|---|---|
 | SO-101 임포트·관절 제어 | Claude Code | Isaac Sim 4.5 URDF 임포트·ROS 2 브리지 스크립트 초안 | probe 모드로 관절 추종을 시험했더니 홈 자세에서 15~25° 오차가 났습니다. USD drive 속성을 덤프해 importer 기본값이 `acceleration` drive임을 찾았고, `force`로 바꾼 뒤 오차가 0.3° 이하가 되었습니다. |
 | 파지 | Claude Code | 경로점 생성(IK)·마찰 설정 초안 | 첫 경로점은 큐브 중심에 TCP를 맞췄습니다. 시험(run2) 관절 로그에서 하강 중 shoulder_lift가 −11.6°에서 막히는 것을 확인했습니다. 메시 단면을 분석해 TCP가 고정 손가락 면에 있음을 찾아 손가락 오프셋 13.5 mm를 넣었고, mesh-merge 충돌체도 메시별 분해로 바꿨습니다. 결과 10/10 성공. |
 | 경로점 도달성 | Claude Code | IK 도구 작성 | 운반 높이 0.14 m에서 IK가 실패해 도달 범위를 계산했습니다(수직 자세 TCP ≤ 0.08 m). 적재함 높이를 낮추고 운반 구간에만 기울기를 허용하도록 수정했습니다. |
+| 시연 영상 녹화 | Claude Code | 헤드리스 녹화·sim 시간(`/clock`) 전환 | 녹화 중 Isaac Sim을 다시 켜면 sim 시계가 0으로 돌아가 `waypoint_pnp`가 시작 요청을 "too soon"으로 거부하는 버그를 발견했습니다. 시계가 거꾸로 가면 이전 실행 기록을 지우도록 고친 뒤 3회 재시험해 3/3 성공을 확인했습니다. |
 | 원격조작 지연 측정 | Claude Code | 상호상관 측정 스크립트 | 첫 측정값 285 ms가 비정상적이라 토픽 주기를 확인했습니다. 이전 시험에서 남은 teleop 노드 3개가 동시에 발행(90 Hz)하고 있었고, 정리 후 다시 측정해 58 ms를 얻었습니다. |
 
 > 프롬프트 예시: "Isaac Sim 4.5.0으로 SO-101 URDF를 임포트하고 ROS 2 JointState로 관절을 제어하는 스크립트를 만들어 줘."
 > 위 수치는 모두 이 저장소의 로그로 재현할 수 있으니, 보고서에 쓰기 전에 팀이 직접 한 번 더 실행해 확인하세요.
 
-## 10. 참고문헌
+## 15. 참고문헌
 
 - [1] TheRobotStudio, "SO-ARM100," GitHub repository. https://github.com/TheRobotStudio/SO-ARM100 (접속일: 2026-12-08)
 - [2] NVIDIA, "Isaac Sim Documentation." https://docs.isaacsim.omniverse.nvidia.com/ (접속일: 2026-12-08)

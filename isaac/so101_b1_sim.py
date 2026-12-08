@@ -28,6 +28,8 @@ parser.add_argument("--config", default=str(REPO / "ros2_ws/src/so101_b1/config/
 parser.add_argument("--urdf", default=str(REPO / "assets/so101/so101_new_calib.urdf"))
 parser.add_argument("--save-usd", default="", help="write the built scene to this .usd and keep running")
 parser.add_argument("--duration", type=float, default=0.0, help="quit after N sim seconds (0 = run until closed)")
+parser.add_argument("--record", default="", help="write an mp4 of the scene camera (30 fps sim time) to this path")
+parser.add_argument("--record-size", default="1280x720")
 parser.add_argument("--no-realtime", action="store_true", help="do not pace sim time to wall time")
 parser.add_argument("--probe", action="store_true", help="print joint/link info and FK check, then exit")
 args, _ = parser.parse_known_args()
@@ -55,6 +57,7 @@ from geometry_msgs.msg import PoseStamped  # noqa: E402
 from rclpy.node import Node  # noqa: E402
 from sensor_msgs.msg import JointState  # noqa: E402
 from std_srvs.srv import Trigger  # noqa: E402
+from rosgraph_msgs.msg import Clock  # noqa: E402
 
 JOINTS = ["shoulder_pan", "shoulder_lift", "elbow_flex", "wrist_flex", "wrist_roll", "gripper"]
 # Home pose [rad]: TCP ~0.17 m in front of the base, 0.15 m high, jaw open a little.
@@ -198,6 +201,7 @@ class SimBridge(Node):
         super().__init__("so101_isaac_bridge")
         self.pub_js = self.create_publisher(JointState, "/so101/joint_states", 10)
         self.pub_cube = self.create_publisher(PoseStamped, "/so101/sim/cube_pose", 10)
+        self.pub_clock = self.create_publisher(Clock, "/clock", 10)  # nodes run with use_sim_time
         self.create_subscription(JointState, "/so101/joint_command", self.on_cmd, 10)
         self.create_service(Trigger, "/so101/sim/reset", self.on_reset)
         self.target = None  # dict name -> rad
@@ -222,10 +226,52 @@ class SimBridge(Node):
         return res
 
 
+class Recorder:
+    """Scene camera -> ffmpeg (H.264). Works headless through a Replicator render product."""
+
+    def __init__(self, path, size):
+        import subprocess
+        import omni.replicator.core as rep
+        w, h = (int(v) for v in size.split("x"))
+        stage = omni.usd.get_context().get_stage()
+        cam = UsdGeom.Camera.Define(stage, "/World/RecordCam")
+        cam.CreateFocalLengthAttr(24.0)
+        cam.CreateClippingRangeAttr(Gf.Vec2f(0.01, 100.0))
+        eye, target = Gf.Vec3d(0.62, 0.42, 0.50), Gf.Vec3d(0.08, -0.04, 0.07)
+        m = Gf.Matrix4d().SetLookAt(eye, target, Gf.Vec3d(0, 0, 1)).GetInverse()
+        x = UsdGeom.Xformable(cam.GetPrim())
+        x.ClearXformOpOrder()
+        x.AddTransformOp().Set(m)
+        self.rp = rep.create.render_product("/World/RecordCam", (w, h))
+        self.ann = rep.AnnotatorRegistry.get_annotator("rgb")
+        self.ann.attach([self.rp])
+        self.w, self.h, self.n = w, h, 0
+        self.proc = subprocess.Popen(
+            ["ffmpeg", "-y", "-loglevel", "error", "-f", "rawvideo", "-pix_fmt", "rgb24", "-s", f"{w}x{h}",
+             "-r", "30", "-i", "-", "-c:v", "libx264", "-pix_fmt", "yuv420p", "-crf", "20", path],
+            stdin=subprocess.PIPE)
+        print(f"[B1] recording to {path}", flush=True)
+
+    def grab(self):
+        d = self.ann.get_data()
+        if d is None or getattr(d, "size", 0) == 0:
+            return
+        self.proc.stdin.write(np.ascontiguousarray(d[:, :, :3]).tobytes())
+        self.n += 1
+
+    def close(self):
+        self.proc.stdin.close()
+        self.proc.wait()
+        print(f"[B1] recorded {self.n} frames", flush=True)
+
+
 def main():
     world = World(stage_units_in_meters=1.0, physics_dt=cfg["physics"]["dt"], rendering_dt=1.0 / 60.0)
     robot, cube, robot_path = build_scene(world)
     world.reset()
+    if not args.headless:  # demo view: whole arm, cube and bin in frame
+        from isaacsim.core.utils.viewports import set_camera_view
+        set_camera_view(eye=np.array([0.62, 0.42, 0.50]), target=np.array([0.08, -0.04, 0.07]))
 
     names = list(robot.dof_names)
     idx = {n: names.index(n) for n in JOINTS}
@@ -294,6 +340,7 @@ def main():
         omni.usd.get_context().save_as_stage(args.save_usd)
         print(f"[B1] scene saved to {args.save_usd}", flush=True)
 
+    recorder = Recorder(args.record, args.record_size) if args.record else None
     rclpy.init()
     node = SimBridge()
     target = HOME.copy()
@@ -315,12 +362,20 @@ def main():
                 target[JOINTS.index(n)] = v
             target = np.clip(target, lower, upper)
         robot.apply_action(ArticulationAction(joint_positions=to_full(target)))
-        render = (not args.headless) and (step % 4 == 0)
+        render = ((not args.headless) and step % 4 == 0) or (recorder is not None and step % 8 == 0)
         world.step(render=render)
+        if recorder is not None and step % 8 == 0:  # 30 fps in sim time
+            recorder.grab()
+        if step % 2 == 0:  # 120 Hz sim clock
+            c = Clock()
+            c.clock.sec = int(sim_t)
+            c.clock.nanosec = int((sim_t - int(sim_t)) * 1e9)
+            node.pub_clock.publish(c)
         step += 1
         sim_t += dt
         if step % 4 == 0:  # 60 Hz
-            now = node.get_clock().now().to_msg()
+            now = Clock().clock
+            now.sec, now.nanosec = int(sim_t), int((sim_t - int(sim_t)) * 1e9)
             js = JointState()
             js.header.stamp = now
             js.name = JOINTS
@@ -343,6 +398,8 @@ def main():
                 time.sleep(lag)
         if args.duration and sim_t >= args.duration:
             break
+    if recorder is not None:
+        recorder.close()
     node.destroy_node()
     rclpy.shutdown()
     simulation_app.close()
