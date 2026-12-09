@@ -1,0 +1,8 @@
+# Third-party assets pending redistribution review
+/assets/
+/scenes/
+/results/screenshots/
+
+# Python cache
+__pycache__/
+*.pyc
