@@ -1,3 +1,4 @@
+
 import time
 import cv2
 import numpy as np
@@ -7,7 +8,6 @@ from rclpy.node import Node
 from rclpy.qos import qos_profile_sensor_data
 from sensor_msgs.msg import Image
 from geometry_msgs.msg import Twist
-from std_msgs.msg import Bool
 from cv_bridge import CvBridge
 
 
@@ -28,10 +28,6 @@ class LineFollower(Node):
 
         self.publisher = self.create_publisher(
             Twist, '/duckie/cmd_vel', 10
-        )
-
-        self.arrived_pub = self.create_publisher(
-            Bool, '/mission/arrived', 10
         )
 
         self.subscription = self.create_subscription(
@@ -122,13 +118,10 @@ class LineFollower(Node):
 
         if self.red_count >= 3:
             if not self.docked:
-                self.docked = True
                 self.get_logger().info(
                     'RED STOP LINE DETECTED'
                 )
-                arrived_msg = Bool()
-                arrived_msg.data = True
-                self.arrived_pub.publish(arrived_msg)
+            self.docked = True
 
         status = 'LINE LOST'
         error = 0
