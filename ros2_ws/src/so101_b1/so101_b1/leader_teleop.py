@@ -11,8 +11,12 @@ Gripper: LeRobot gives 0 (closed) .. 100 (open)
 
 backend:=lerobot  real leader arm (needs `pip install lerobot` in the same Python as rclpy)
 backend:=sine     no hardware: slow sine motion, for testing the mux / sim pipeline
+backend:=udp      real leader arm read on another machine (tools/leader_stream.py) and sent here as
+                  JSON datagrams {"shoulder_pan": deg, ..., "gripper": pct} on udp_port
 """
+import json
 import math
+import socket
 import time
 
 import rclpy
@@ -47,6 +51,7 @@ class LeaderTeleop(Node):
         self.declare_parameter("port", "/dev/ttyACM0")
         self.declare_parameter("leader_id", "my_leader")
         self.declare_parameter("rate_hz", 30.0)
+        self.declare_parameter("udp_port", 9870)
         self.declare_parameter("map_file", default_config("leader_map.yaml"))
         self.map = yaml.safe_load(open(self.get_parameter("map_file").value))
         self.backend = self.get_parameter("backend").value
@@ -54,8 +59,13 @@ class LeaderTeleop(Node):
         self.leader = None
         if self.backend == "lerobot":
             self.leader = make_lerobot_leader(self.get_parameter("port").value, self.get_parameter("leader_id").value)
+        elif self.backend == "udp":
+            self.sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+            self.sock.bind(("127.0.0.1", self.get_parameter("udp_port").value))
+            self.sock.setblocking(False)
+            self.last = None
         elif self.backend != "sine":
-            raise ValueError("backend must be lerobot or sine")
+            raise ValueError("backend must be lerobot, udp or sine")
         self.t0 = time.time()
         self.n = 0
         self.create_timer(1.0 / self.get_parameter("rate_hz").value, self.tick)
@@ -69,6 +79,15 @@ class LeaderTeleop(Node):
                    "elbow_flex": 30 + 15 * math.sin(0.35 * t), "wrist_flex": 60 + 20 * math.sin(0.5 * t),
                    "wrist_roll": 40 * math.sin(0.6 * t)}
             return arm, 50 + 50 * math.sin(0.8 * t)
+        if self.backend == "udp":
+            try:
+                while True:  # drain the socket, keep the newest sample
+                    self.last = json.loads(self.sock.recv(4096))
+            except BlockingIOError:
+                pass
+            if self.last is None:
+                raise RuntimeError("no leader data received yet")
+            return {j: float(self.last[j]) for j in ARM}, float(self.last["gripper"])
         a = self.leader.get_action()  # {"shoulder_pan.pos": deg, ..., "gripper.pos": 0..100}
         return {j: float(a[f"{j}.pos"]) for j in ARM}, float(a["gripper.pos"])
 

@@ -148,12 +148,20 @@ tools/gen_waypoints.py     장면 좌표 → IK → 경로점 표
 - teleop으로 바뀌면 1.5 s 동안 현재 자세에서 leader 자세로 선형 혼합해 팔이 튀지 않게 합니다.
 - waypoint로 바뀌면 현재 자세를 유지하고, 경로점 실행 중에는 전환을 거부합니다.
 
-**실물 시험 전 확인 사항 (미완료, 실습실에서 할 일)**:
-- [ ] `lerobot-calibrate --teleop.type=so101_leader --teleop.port=/dev/ttyACM0 --teleop.id=my_leader`
-- [ ] `pip install lerobot` (rclpy와 같은 Python 3.10 환경)
-- [ ] 관절을 하나씩 움직여 sim 관절이 같은 방향·비슷한 각도로 움직이는지 확인하고, 다르면 `leader_map.yaml`의
-      sign/offset을 고친 뒤 최종값을 보고서에 적기
-- [ ] 실물 팔과 Isaac Sim 화면이 함께 보이게 시연 영상 녹화
+**실물 시험 결과 (12/11, 실습실)**:
+- leader 보정: 실습실 젯슨에 있던 보정 파일(id `leader`, 12/10 보정)을 그대로 썼습니다.
+- 관절을 하나씩 움직여 sim 관절이 같은 방향으로 따라 움직이는 것을 6개 관절 모두 눈으로 확인했습니다.
+  `leader_map.yaml` 최종값은 초기값 그대로 **sign 전부 +1, offset 전부 0**입니다.
+- 시연 영상: `media/b1_r4_leader_teleop.mp4` (실물 leader arm과 Isaac Sim 화면이 한 장면에 보임)
+
+**연결 방식 (`backend:=udp`)**: Isaac Sim 노트북에 leader arm을 꽂을 USB 포트가 없어서, leader arm을 실습실 젯슨에
+꽂고 관절값을 네트워크로 넘겼습니다. 변환식과 `cmd_mux`는 `backend:=lerobot`일 때와 같습니다.
+
+```
+leader arm ─USB─ 젯슨 (tools/leader_stream.py: SO101Leader.get_action(), 30 Hz, JSON 한 줄씩)
+   ─ssh─ 중계 PC ─ssh(Tailscale)─ 노트북 (tools/udp_forward.py → UDP 127.0.0.1:9870)
+   → leader_teleop (backend:=udp) → /so101/cmd/teleop → cmd_mux → Isaac Sim
+```
 
 ## 7. 시험 결과
 
@@ -203,7 +211,30 @@ tools/gen_waypoints.py     장면 좌표 → IK → 경로점 표
 
 leader 대신 `backend:=sine`을 넣고 `/so101/cmd/teleop`과 `/so101/joint_states`의 shoulder_pan을 상호상관해 측정했습니다.
 - mux 통과 지연 0 ms, 명령 → sim 관절 **58 ms**, 지연을 보정한 뒤 잔차 0.01°
-- 실물 leader를 쓸 때는 여기에 USB 읽기 시간이 더해집니다(실습실에서 측정해 추가).
+- 실물 leader arm으로 잰 값은 7.4에 있습니다.
+
+### 7.4 실물 leader arm 원격조작 (R4) — `results/b1/r4/r4_teleop_log.csv`
+
+`/so101/cmd/teleop`(명령)과 `/so101/joint_states`(sim 관절)를 함께 기록했습니다. 아래는 leader arm을 움직인
+516.5 s 구간(명령 15,495개, 30.0 Hz, 명령 사이 최대 간격 0.16 s)의 값이고, 지연은 두 신호의 오차가 최소가 되는
+시간 이동량입니다. 기록 파일의 마지막 약 56 s는 팔을 내려놓은 뒤와 종료 과정이라 계산에서 뺐습니다.
+
+| 관절 | 명령 범위 [°] | sim 범위 [°] | 명령 → sim 지연 | 지연 보정 후 RMS 오차 | 상관계수 |
+|---|---|---|---|---|---|
+| shoulder_pan | −32.3 ~ 82.0 | −32.3 ~ 81.5 | 45 ms | 1.10° | 0.993 |
+| shoulder_lift | −106.2 ~ 67.7 | −100.0 ~ 50.0 | 35 ms | 8.14° | 0.997 |
+| elbow_flex | −55.2 ~ 97.2 | −54.9 ~ 96.8 | 55 ms | 4.38° | 0.997 |
+| wrist_flex | 26.4 ~ 102.8 | 26.7 ~ 95.1 | 45 ms | 3.44° | 0.908 |
+| wrist_roll | −31.8 ~ 51.1 | −65.5 ~ 51.0 | 40 ms | 2.19° | 0.976 |
+| gripper | −5.0 ~ 52.0 | −13.4 ~ 87.1 | 60 ms | 10.83° | 0.941 |
+
+- 명령 → sim 관절 지연은 35~60 ms로, sine 입력으로 잰 58 ms(7.3)와 같은 수준입니다.
+- 이 지연에는 젯슨 → 노트북 전송 시간이 들어 있지 않습니다. 두 장비의 시계가 맞지 않아 직접 재지 못했고,
+  ping 왕복 시간은 중계 PC↔젯슨 평균 14 ms, 노트북↔중계 PC(Tailscale 중계 서버 경유) 평균 85 ms였습니다.
+- shoulder_lift는 sim 관절 하한 −100°, wrist_flex는 상한 95°에서 멈춥니다. leader arm이 그보다 더 움직여서 생긴 차이입니다.
+- 한계 밖이 아닌데도 sim이 명령을 따라가지 못한 구간이 있습니다(예: shoulder_lift 명령 약 53°에 sim 약 34°).
+  팔을 앞으로 숙인 자세에서 sim 팔이 테이블이나 물체에 닿은 것으로 추정하며, 접촉 여부를 따로 확인하지는 않았습니다.
+  wrist_roll·gripper의 sim 범위가 명령 범위보다 넓은 것도 같은 종류의 순간적인 이탈입니다.
 
 ## 8. 실행 방법
 
@@ -220,6 +251,8 @@ source /opt/ros/humble/setup.bash && source ros2_ws/install/setup.bash
 ros2 launch so101_b1 b1_sim.launch.py                                  # mux + 경로점
 ros2 launch so101_b1 b1_sim.launch.py teleop:=true port:=/dev/ttyACM0 leader_id:=my_leader   # + leader arm
 ros2 launch so101_b1 b1_sim.launch.py teleop:=true backend:=sine       # leader 없이 시험
+ros2 launch so101_b1 b1_sim.launch.py teleop:=true backend:=udp        # leader arm이 다른 PC에 꽂혀 있을 때 (UDP 9870)
+#   leader arm 쪽 PC: python tools/leader_stream.py /dev/ttyACM0 <leader_id> 30 | ssh <노트북> python3 tools/udp_forward.py
 
 # 3) 동작
 ros2 service call /so101/pick_place std_srvs/srv/Trigger               # 경로점 적재 1회
@@ -241,11 +274,10 @@ python3 tools/gen_waypoints.py
 |---|---|---|
 | `media/b1_pick_place_1x.mp4` | 26 s | home → 열기 → 접근 → 파지 → 들어올리기 → 운반 → 놓기 → 복귀, 1배속 |
 | `media/b1_pick_place_2x.mp4` | 13 s | 같은 장면 2배속, 화면에 "2배속" 표시 (팀 1분 영상에 넣을 용도) |
+| `media/b1_r4_leader_teleop.mp4` | 20 s | R4 증빙: 실물 leader arm을 움직이면 Isaac Sim 속 팔이 따라 움직임 (휴대폰 촬영, 1080p, 소리 없음) |
 
 - Isaac Sim 헤드리스 렌더링(Replicator 카메라, 1280×720, sim 시간 30 fps)으로 녹화했습니다. 다시 녹화하려면
   `bash isaac/run_sim.sh --headless --record media/b1_raw.mp4 --duration 30`을 실행하고 노드와 `/so101/pick_place`를 실행합니다.
-- **아직 없는 영상 (R4 증빙)**: 실물 leader arm과 Isaac Sim 화면이 한 화면에 함께 보이는 원격조작 영상. 실습실에서
-  GUI 실행 + 휴대폰으로 모니터와 팔을 같이 찍으면 됩니다.
 
 ## 10. 강좌 내용 매핑표 (B-1 해당 행, 보고서 6절)
 
@@ -264,7 +296,7 @@ python3 tools/gen_waypoints.py
 **슬라이드 2 (Part A · Part B-1 핵심 동작, R4) 중 B-1 절반**
 - 그림: 영상 캡처 3장(파지 → 운반 → 적재) + 오른쪽에 짧은 경로점 표(pre_grasp, grasp, close, lift, place, release)
 - 문구: "IK로 설계한 11개 경로점 + 3차 보간 → **10/10 적재 성공** (적재함 중심 오차 평균 3.9 mm)"
-- 문구: "leader arm → 보정 각도 변환 → mux(모드 분리) → Isaac Sim, 지연 58 ms" (실물 영상 캡처로 교체 예정)
+- 문구: "leader arm → 보정 각도 변환 → mux(모드 분리) → Isaac Sim, 명령 → sim 지연 35~60 ms" (그림: `media/b1_r4_leader_teleop.mp4` 캡처)
 
 **슬라이드 4 (통합 미션과 실패·개선 분석) 중 B-1 항목**
 - 실패 1: 관절이 처져 파지 실패 → importer drive가 acceleration 타입 → force로 변경
