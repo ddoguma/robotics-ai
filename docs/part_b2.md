@@ -20,6 +20,7 @@
 - 학습 데이터: https://huggingface.co/datasets/yeonkk/so101_cube_to_box (30 에피소드)
 - 모델 (30,000 step): https://huggingface.co/kwmin122/act_cube_to_box
 - 평가 기록 (로그, 텔레메트리, 명령, 손목 카메라 프레임, 녹화): https://huggingface.co/datasets/kwmin122/eval_b2_act_cube_to_box
+- 시연 영상 (휴대폰 촬영, 16 s): [`media/b2_T17_p5_success_phone.mp4`](../media/b2_T17_p5_success_phone.mp4). ACT 정책이 P5의 큐브를 집어 상자에 넣는 성공 장면
 
 ## 학습
 
