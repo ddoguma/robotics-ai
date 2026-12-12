@@ -64,6 +64,8 @@ Mission Manager와 SO-101 제어 노드가 준비된 상태에서 Duckiebot 주�
 
 빨간 정지선 검출, LED green 변경, 큐브 적재 및 LED blue 변경 여부를 확인한다.
 
+※ 실행 경로 및 명령어는 최종 통합 환경에서 재확인한다.
+
 ### 8.4 Mission Manager 상태 전이
 
 Mission Manager는 다음 네 가지 상태를 기반으로 통합 미션을 관리한다.
@@ -134,17 +136,78 @@ Mission Manager는 현재 상태에 따라 미션 신호를 처리한다.
 - 중복 신호 및 적재 실패 처리
 - 120초 적재 타임아웃 처리
 
-#### Duckiebot 주행 속도 조정
+구현 파일: `integration/mission_manager_node.py`
 
-통합 미션 수행 과정에서 Duckiebot의 주행 속도를 조정하였다.
+구현 브랜치: `feat/integration-mission`
 
-| 항목 | 수정 전 | 수정 후 |
-|---|---|---|
-| base_speed | 0.05 | 0.15 |
+#### Duckiebot 주행 및 통합 미션 연동 수정
+
+통합 미션 수행을 위해 Part A의 라인 추종 노드를 수정하였다.
+
+| 수정 항목 | 수정 내용 |
+|---|---|
+| 주행 속도 | base_speed 0.05에서 0.15로 변경 |
+| 메시지 타입 | std_msgs/Bool 추가 |
+| Publisher | /mission/arrived 토픽 추가 |
+| 도착 신호 | 빨간 정지선 검출 조건 충족 시 True 발행 |
+| 도킹 상태 | 도킹 상태 설정 위치 변경 |
+| 중복 방지 | 최초 도킹 감지 시에만 도착 신호 발행 |
+
+**1. 주행 속도 조정**
+
+기존 주행 속도를 조정하여 통합 미션을 수행하였다.
+
+수정 전:
+
+```python
+self.base_speed = 0.05
+```
+
+수정 후:
+
+```python
+self.base_speed = 0.15
+```
+
+**2. 도착 신호 Publisher 추가**
+
+Mission Manager에 Duckiebot의 도착 정보를 전달하기 위해 Bool 메시지 타입과 Publisher를 추가하였다.
+
+```python
+from std_msgs.msg import Bool
+```
+
+```python
+self.arrived_pub = self.create_publisher(
+    Bool, '/mission/arrived', 10
+)
+```
+
+**3. 빨간 정지선 검출 및 도착 신호 발행**
+
+빨간 정지선 검출 횟수가 기준에 도달하고 아직 도킹하지 않은 경우, 도킹 상태를 설정하고 도착 신호를 발행하도록 수정하였다.
+
+```python
+if self.red_count >= 3:
+    if not self.docked:
+        self.docked = True
+        self.get_logger().info(
+            'RED STOP LINE DETECTED'
+        )
+        arrived_msg = Bool()
+        arrived_msg.data = True
+        self.arrived_pub.publish(arrived_msg)
+```
+
+도킹 상태를 먼저 설정하여 동일한 도착 신호가 반복적으로 발행되지 않도록 하였다.
+
+이를 통해 Duckiebot의 도착 정보를 Mission Manager에 전달하고 SO-101의 자동 적재 동작과 연동하였다.
 
 수정 파일: `part_a/scripts/line_follower.py`
 
-Part A 수정 사항은 별도의 브랜치에서 관리한다.
+수정 브랜치: `fix/part-a-integration`
+
+Part A 수정 사항은 기존 팀원 코드와 구분하기 위해 별도의 브랜치에서 관리한다.
 
 ### 8.8 통합 미션 시험 결과
 
@@ -159,7 +222,7 @@ Part A 수정 사항은 별도의 브랜치에서 관리한다.
 - 총 시험 횟수: 3회
 - 성공 횟수: 3회
 - 실패 횟수: 0회
-- 성공률: 100%
+- 성공률: 100% (3회 시험 기준)
 
 정상 시험에서는 적재 실패 및 타임아웃이 발생하지 않았다. 실패 대응 로직은 구현하였으나 별도의 실패 유도 시험은 수행하지 않았다.
 
@@ -187,13 +250,21 @@ Part A 수정 사항은 별도의 브랜치에서 관리한다.
 
 ### 8.10 통합 미션 시연 영상
 
+시연 영상 재촬영 후 링크 추가 예정.
+
+<!--
 [통합 미션 시연 영상](GOOGLE_DRIVE_VIDEO_URL)
+-->
 
 ### 8.11 결론 및 향후 개선 사항
 
 Duckiebot의 자율주행과 SO-101의 자동 적재 기능을 ROS 2 기반 Mission Manager를 통해 연동하였다.
 
+Part A의 라인 추종 노드에 도착 신호 발행 기능을 추가하여 Duckiebot과 Mission Manager 간의 통신을 구현하였다.
+
 도착 신호, 적재 시작 신호 및 적재 완료 신호를 이용하여 각 로봇의 동작 순서를 제어하였으며, LED 색상 변경을 통해 미션 진행 상태를 확인할 수 있도록 구현하였다.
+
+총 3회의 정상 통합 미션 시험에서 Duckiebot의 라인 추종 및 정지, SO-101의 큐브 적재, 적재 완료 후 LED blue 변경을 확인하였다.
 
 향후 개선 사항은 다음과 같다.
 
