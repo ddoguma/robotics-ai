@@ -186,7 +186,7 @@ ros2 run so101_b1 trial_runner --ros-args -p n_trials:=10 -p out_dir:=results/b1
 
 | 팀원 (GitHub) | 역할 |
 |---|---|
-| wonerld | Part A: Duckiebot 모델·장면, ROS 2 모터·LED·카메라, 라인 추종·정지선 정지 |
+| ddoguma | Part A: Duckiebot 모델·장면, ROS 2 모터·LED·카메라, 라인 추종·정지선 정지 |
 | asdf73838527-cyber | 통합 미션: mission manager, Part A 연동 수정, 통합 시험 |
 | kwmin122 | Part B-1·R4: SO-101 시뮬레이션, 경로점 Pick-and-Place, leader arm 원격조작 / Part B-2: ACT 학습·실물 평가 / 보고서 |
 | **(확인 후 기입)** | Part B-2 데이터 수집, 발표자료 |
