@@ -250,11 +250,7 @@ Part A 수정 사항은 기존 팀원 코드와 구분하기 위해 별도의 �
 
 ### 8.10 통합 미션 시연 영상
 
-시연 영상 재촬영 후 링크 추가 예정.
-
-<!--
-[통합 미션 시연 영상](GOOGLE_DRIVE_VIDEO_URL)
--->
+[통합 미션 최종 시연 영상](https://drive.google.com/file/d/1FwvVwLsrUgq8Z2aegWF0a2AH5jG9_QdD/view?usp=sharing)
 
 ### 8.11 결론 및 향후 개선 사항
 
