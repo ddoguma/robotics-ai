@@ -129,7 +129,7 @@ ros2 launch so101_b1 b1_sim.launch.py teleop:=true port:=/dev/ttyACM0 leader_id:
 | 데이터셋 | https://huggingface.co/datasets/yeonkk/so101_cube_to_box (유효 30 에피소드, 위치 5곳 × 6개) |
 | 모델 | https://huggingface.co/kwmin122/act_cube_to_box (ACT, 30,000 step) |
 | 평가 기록 | https://huggingface.co/datasets/kwmin122/eval_b2_act_cube_to_box |
-| 결과 | 2/15 (학습 위치 2/10, 새 위치 0/5) |
+| 결과 | 2/15 (학습 위치 2/10, 새 위치 0/5). 12월 14일 케이블 재연결 뒤 추가 시험 3/9 (학습 위치 3/7, 새 위치 0/2, 본 평가와 합산하지 않음) |
 
 - 학습: Google Colab T4에서 LeRobot `lerobot-train`으로 ACT를 학습했습니다(batch 8, 30,000 step, chunk_size 100, seed 1000, 5,000 step마다 checkpoint). 손실 기록은 `results/b2/train/`에 있습니다.
 - 평가: Jetson에서 follower 팔과 손목 카메라(640×480, 25 fps)로 실행했습니다. `real/b2/run_main.sh`가 시작 자세를 확인한 뒤 `real/b2/eval3.sh`를 부릅니다.
