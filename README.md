@@ -2,7 +2,7 @@
 
 Isaac Sim에서 Duckiebot이 라인을 따라 적재 구역에 도킹하면 SO-101이 큐브를 실어 주고(시뮬레이션 파트), 실물 SO-101은 ACT 모방학습으로 큐브를 상자에 넣는(실물 로봇 파트) 2026 Robotics & AI 기말 프로젝트입니다.
 
-- 시연 영상(1분): **(추가 예정. 통합 미션 촬영 후 링크를 넣습니다)**
+- 시연 영상(1분): [`media/demo_1min.mp4`](media/demo_1min.mp4) (59.5 s. B-1 → R4 → B-2 성공·실패 → Part A·통합 미션, 배속은 화면에 표시)
 - 부분 영상: [`media/b1_pick_place_2x.mp4`](media/b1_pick_place_2x.mp4) (B-1, 2배속), [`media/b1_r4_leader_teleop.mp4`](media/b1_r4_leader_teleop.mp4) (R4), [`media/b2_T17_p5_success_phone.mp4`](media/b2_T17_p5_success_phone.mp4) (B-2)
 
 ## 1. 시스템 구성
