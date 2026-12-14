@@ -94,6 +94,8 @@ tools/gen_waypoints.py     장면 좌표 → IK → 경로점 표
 | 10 | retreat | (0.046, −0.188, 0.100) | 88.8 | −4.0 | −5.9 | 95.0 | −23.5 | 60.0 | 1.2 | 0.2 |
 | 11 | home_end | - | 0.0 | −40.0 | 30.0 | 70.0 | 0.0 | 5.0 | 2.0 | 0.0 |
 
+※ 위 표와 B-01~B-10 시험(10/10)은 통합 장면 보정 전 값 기준입니다. 통합 미션에 맞춰 적재함 바닥 높이를 0.030 → 0.0307 m, place·release 높이를 0.052 → 0.0527 m (shoulder_lift 1.49 → 1.44°, elbow_flex 8.03 → 7.79°, wrist_flex 80.54 → 80.83°)로 바꿨고, 현재 `waypoints.yaml`·`b1_scene.yaml`은 보정 뒤 값입니다. 보정 뒤 값으로 B-01~B-10을 다시 재지는 않았습니다.
+
 (관절값 단위: °. 노드가 rad로 바꿔 보냅니다. 표는 `python3 tools/gen_waypoints.py`의 출력과 같습니다.)
 
 **경로점 설계 (역기구학)**: `tools/so101_kinematics.py`가 URDF의 joint origin(xyz, rpy)과 축으로 동차변환을 곱해 FK를

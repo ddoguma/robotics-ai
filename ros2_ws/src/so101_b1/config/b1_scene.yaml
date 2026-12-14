@@ -14,7 +14,7 @@ cube:                       # red cube, fixed start position (R3: 큐브는 고�
 
 bin:                        # open box standing in for the Duckiebot cargo bed
   center_xy: [0.04, -0.20]
-  floor_z: 0.03             # top surface of the bin floor (TCP pointing down reaches z<=0.08 m only)
+  floor_z: 0.0307             # top surface of the bin floor (TCP pointing down reaches z<=0.08 m only)
   inner_size: [0.09, 0.09]  # inner x, y
   wall_height: 0.025
   wall_thickness: 0.005

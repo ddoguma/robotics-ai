@@ -2,7 +2,7 @@
 
 Isaac Sim에서 Duckiebot이 라인을 따라 적재 구역에 도킹하면 SO-101이 큐브를 실어 주고(시뮬레이션 파트), 실물 SO-101은 ACT 모방학습으로 큐브를 상자에 넣는(실물 로봇 파트) 2026 Robotics & AI 기말 프로젝트입니다.
 
-- 시연 영상(1분): **(추가 예정. 통합 미션 촬영 후 링크를 넣습니다)**
+- 시연 영상(1분): [`media/demo_1min.mp4`](media/demo_1min.mp4) (59.5 s. B-1 → R4 → B-2 성공·실패 → Part A·통합 미션, 배속은 화면에 표시)
 - 부분 영상: [`media/b1_pick_place_2x.mp4`](media/b1_pick_place_2x.mp4) (B-1, 2배속), [`media/b1_r4_leader_teleop.mp4`](media/b1_r4_leader_teleop.mp4) (R4), [`media/b2_T17_p5_success_phone.mp4`](media/b2_T17_p5_success_phone.mp4) (B-2)
 
 ## 1. 시스템 구성
@@ -82,7 +82,7 @@ Integration_README.md   통합 미션 상세
 | Duckiebot 직선 트랙 | `part_a/scenes/duckiebot_straight.usd` | Isaac Sim 5.1.0에서 File > Open, MotorGraph·CameraGraph 활성 확인 |
 | Duckiebot 곡선 트랙 | `part_a/scenes/duckiebot_curve.usd` | 위와 같음 |
 | SO-101 Pick-and-Place | `isaac/scenes/so101_b1_scene.usd` | `bash isaac/run_sim.sh` (스크립트가 장면을 만들고 엽니다) |
-| 통합 미션 (Duckiebot + SO-101) | **(추가 예정)** | - |
+| 통합 미션 (Duckiebot + SO-101) | `part_a/scenes/integration_mission.usd` | Isaac Sim 5.1에서 File > Open. `isaac/scenes/so101_b1_scene.usd`를 상대 경로로 참조하므로 저장소 구조 그대로 열어야 합니다 ([`Integration_README.md`](Integration_README.md) 8.3) |
 
 - Duckiebot 모델: `part_a/assets/duckiebot_description/` (Duckietown 모델 기반)
 - SO-101 모델: `assets/so101/so101_new_calib.urdf` (SO-ARM100 공식 URDF, Apache-2.0)
@@ -129,7 +129,7 @@ ros2 launch so101_b1 b1_sim.launch.py teleop:=true port:=/dev/ttyACM0 leader_id:
 | 데이터셋 | https://huggingface.co/datasets/yeonkk/so101_cube_to_box (유효 30 에피소드, 위치 5곳 × 6개) |
 | 모델 | https://huggingface.co/kwmin122/act_cube_to_box (ACT, 30,000 step) |
 | 평가 기록 | https://huggingface.co/datasets/kwmin122/eval_b2_act_cube_to_box |
-| 결과 | 2/15 (학습 위치 2/10, 새 위치 0/5) |
+| 결과 | 2/15 (학습 위치 2/10, 새 위치 0/5). 12월 14일 케이블 재연결 뒤 추가 시험 3/9 (학습 위치 3/7, 새 위치 0/2, 본 평가와 합산하지 않음) |
 
 - 학습: Google Colab T4에서 LeRobot `lerobot-train`으로 ACT를 학습했습니다(batch 8, 30,000 step, chunk_size 100, seed 1000, 5,000 step마다 checkpoint). 손실 기록은 `results/b2/train/`에 있습니다.
 - 평가: Jetson에서 follower 팔과 손목 카메라(640×480, 25 fps)로 실행했습니다. `real/b2/run_main.sh`가 시작 자세를 확인한 뒤 `real/b2/eval3.sh`를 부릅니다.
@@ -173,22 +173,24 @@ python3 part_a/scripts/line_follower.py
 | T15, T16 | 정지선 앞 / 라인이 없는 곳 | 정지선 검출 시 정지 / 라인을 놓치면 전진하지 않고 정지 |
 | B-01~B-10 | 팔 home 자세, 큐브 (0.200, 0.080) m, 적재함 중심 (0.040, −0.200) m | 경로점으로 큐브를 집어 적재함에 놓음. 그리퍼를 연 뒤 2 s에 큐브가 적재함 안에 있으면 성공 |
 | I-01~I-03 | Duckiebot 지정 출발 위치·방향, SO-101 home 자세 | 출발부터 적재 완료(LED blue)까지 자동 진행 |
+| F-01, F-02 (통합 실패 처리, 12/14) | LOADING 상태에서 `loaded=False` 발행 / 완료 신호 미발행 | STOP 전환과 LED red (시간 초과는 120초 뒤) |
 | B-2 평가 1~15 | 큐브를 P1~P5(학습 위치) 또는 N1·N2(새 위치)에 놓음, 팔 시작 자세 | 60초 안에 큐브를 상자에 넣고 그리퍼가 떨어짐 |
+| B-2 추가 시험 A1~A9 (12/14) | 모터 사이 케이블을 다시 꽂은 뒤 같은 조건 | 위와 같음. 본 평가와 합산하지 않음 |
 
 ```bash
 # B-01~B-10 자동 실행 (시도 사이 자동 초기화, 결과 CSV + 관절 로그 저장)
 ros2 run so101_b1 trial_runner --ros-args -p n_trials:=10 -p out_dir:=results/b1
 ```
 
-결과: Part A [`part_a/results/test_results.md`](part_a/results/test_results.md), B-1 [`results/b1/b1_trials.csv`](results/b1/b1_trials.csv), 통합 [`Integration_README.md`](Integration_README.md), B-2 [`results/b2/b2_trials.csv`](results/b2/b2_trials.csv)
+결과: Part A [`part_a/results/test_results.md`](part_a/results/test_results.md), B-1 [`results/b1/b1_trials.csv`](results/b1/b1_trials.csv), 통합 [`Integration_README.md`](Integration_README.md), B-2 [`results/b2/b2_trials.csv`](results/b2/b2_trials.csv), B-2 추가 시험 [`results/b2/b2_trials_add_1214.csv`](results/b2/b2_trials_add_1214.csv)
 
 ## 10. 팀원 및 역할
 
 | 팀원 (GitHub) | 역할 |
 |---|---|
-| ddoguma | Part A: Duckiebot 모델·장면, ROS 2 모터·LED·카메라, 라인 추종·정지선 정지 |
-| asdf73838527-cyber | 통합 미션: mission manager, Part A 연동 수정, 통합 시험 |
-| kwmin122 | Part B-1·R4: SO-101 시뮬레이션, 경로점 Pick-and-Place, leader arm 원격조작 / Part B-2: ACT 학습·실물 평가 / 보고서 |
-| **(확인 후 기입)** | Part B-2 데이터 수집, 발표자료 |
+| ddoguma | Part A: Duckiebot 모델·장면, ROS 2 모터·LED·카메라, 라인 추종·정지선 정지 / 발표 |
+| asdf73838527-cyber | 통합 미션: mission manager, Part A 연동 수정, 통합 시험 / 발표자료 |
+| kwmin122 | Part B-1·R4: SO-101 시뮬레이션, 경로점 Pick-and-Place, leader arm 원격조작 / Part B-2: 데이터 수집, ACT 학습·실물 평가 (yeon-03와 공동) / 보고서 |
+| yeon-03 | Part B-2: 데이터 수집, ACT 학습·실물 평가 (kwmin122와 공동) / 실물 라이브 시연 |
 
 이름과 기여도(%)는 최종 보고서에 적습니다.
